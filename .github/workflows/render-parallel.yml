@@ -1,0 +1,85 @@
+name: Render Parallel YouTube Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      total_frames:
+        description: 'Total frames (30 fps * durasi audio dalam detik)'
+        required: true
+        default: '1440'
+      width:
+        description: 'Lebar video (720 cepat / 1080 tajam)'
+        required: true
+        default: '720'
+      height:
+        description: 'Tinggi video (1280 cepat / 1920 tajam)'
+        required: true
+        default: '1280'
+
+jobs:
+  render_chunk:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Playwright & dependencies
+        run: |
+          npm install
+          npx playwright install chromium --with-deps
+
+      - name: Calculate frame range & render
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ github.event.inputs.total_frames }}
+          VIDEO_W: ${{ github.event.inputs.width }}
+          VIDEO_H: ${{ github.event.inputs.height }}
+        run: |
+          CHUNK=$(( (TOTAL + 3) / 4 ))
+          START=$(( SHARD * CHUNK ))
+          END=$(( START + CHUNK - 1 ))
+          if [ "$END" -ge "$TOTAL" ]; then END=$(( TOTAL - 1 )); fi
+          echo "Shard $SHARD: frames $START..$END"
+          START_FRAME=$START END_FRAME=$END OUT_DIR=frames node scripts/render.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-shard-${{ matrix.shard }}
+          path: frames/*.jpg
+          retention-days: 3
+
+  assemble_video:
+    needs: render_chunk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all frame shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frames-shard-*
+          path: all_frames
+          merge-multiple: true
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Encode MP4 (ultrafast + gabung voice.wav jika ada)
+        run: |
+          if [ -f "voice.wav" ]; then
+            ffmpeg -y -framerate 30 -i all_frames/f%04d.jpg -i voice.wav -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest output_short.mp4
+          else
+            ffmpeg -y -framerate 30 -i all_frames/f%04d.jpg -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p output_short.mp4
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-youtube-short
+          path: output_short.mp4
