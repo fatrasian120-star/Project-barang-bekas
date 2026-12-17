@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract zip archive to repo root
+      - name: Extract zip archive (skip .github)
         env:
           ZIP_FILE: ${{ github.event.inputs.zip_file }}
           DELETE_ZIP: ${{ github.event.inputs.delete_zip }}
@@ -30,7 +30,7 @@ jobs:
             echo "File $ZIP_FILE tidak ditemukan!"
             exit 1
           fi
-          unzip -o "$ZIP_FILE" -d .
+          unzip -o "$ZIP_FILE" -x ".github/*" ".github/**" -d .
           if [ "$DELETE_ZIP" = "true" ]; then
             rm -f "$ZIP_FILE"
           fi
