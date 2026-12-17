@@ -1,0 +1,13 @@
+{
+  "name": "barang-lama-short",
+  "version": "1.0.0",
+  "description": "Vertical 2.5D/3D animated YouTube Short (Garis Pustaka style) optimized for parallel GitHub Actions rendering",
+  "type": "module",
+  "scripts": {
+    "render": "node scripts/render.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.48.0",
+    "three": "^0.160.0"
+  }
+}
